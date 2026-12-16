@@ -5,7 +5,10 @@
 #define Rev
 #define Build
 #define Version ParseVersion(MainProg, Major, Minor, Rev, Build)
-#define AppVersion Str(Major)+"."+Str(Minor)+(Rev > 0 ? "."+Str(Rev) : "")
+; Display version from the exe's product version, e.g. "9.6.0 (fork v1.0.0)"
+#define AppVersion GetStringFileInfo(MainProg, "ProductVersion")
+; File-name friendly form, e.g. "9.6.0_fork-v1.0.0"
+#define FileVersionTag StringChange(StringChange(AppVersion, " (fork v", "_fork-v"), ")", "")
 AppName=Borderless Gaming
 AppPublisher=Andrew Sampson
 AppCopyright=Copyright (C) 2014-2018 Andrew Sampson
@@ -29,7 +32,8 @@ AppVersion={#AppVersion}
 ; Stored in the version info for the setup program itself ('Details' tab when right-clicking setup program and choosing 'Properties')
 VersionInfoVersion={#Version}
 ; Other version info
-OutputBaseFilename=BorderlessGaming{#AppVersion}_admin_setup
+OutputBaseFilename=BorderlessGaming{#FileVersionTag}_admin_setup
+VersionInfoProductTextVersion={#AppVersion}
 
 
 ; Shown in the setup program during install only
@@ -38,9 +42,9 @@ AppVerName=Borderless Gaming v{#AppVersion}
 ; Shown only in Programs & Features
 AppContact=Borderless Gaming on Github
 AppComments=Play your favorite games in a borderless window; no more time-consuming Alt-Tabs!
-AppPublisherURL=https://github.com/Codeusa/Borderless-Gaming
-AppSupportURL=https://github.com/Codeusa/Borderless-Gaming/issues
-AppUpdatesURL=https://github.com/Codeusa/Borderless-Gaming/releases/latest
+AppPublisherURL=https://github.com/Gattxxa/Borderless-Gaming
+AppSupportURL=https://github.com/Gattxxa/Borderless-Gaming/issues
+AppUpdatesURL=https://github.com/Gattxxa/Borderless-Gaming/releases/latest
 UninstallDisplayName=Borderless Gaming
 ; 691 KB as initial install
 UninstallDisplaySize=929008

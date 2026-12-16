@@ -40,9 +40,6 @@
     <AssemblyOriginatorKeyFile>..\BGKey.pfx</AssemblyOriginatorKeyFile>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="DotNetZip, Version=1.13.3.0, Culture=neutral, PublicKeyToken=6583c7c814667745, processorArchitecture=MSIL">
-      <HintPath>..\packages\DotNetZip.1.13.3\lib\net40\DotNetZip.dll</HintPath>
-    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Configuration" />
     <Reference Include="System.Core" />
@@ -66,6 +63,7 @@
   <ItemGroup>
     <Compile Include="Core\LanguageManager.cs" />
     <Compile Include="Core\ProcessWatcher.cs" />
+    <Compile Include="Core\WindowStateStore.cs" />
     <Compile Include="Extensions\CrossThreadExtensions.cs" />
     <Compile Include="Extensions\ProcessExtensions.cs" />
     <Compile Include="Models\AppSettings.cs" />
@@ -94,7 +92,6 @@
     <Compile Include="Windows\Native.cs" />
     <Compile Include="Windows\Security.cs" />
     <Compile Include="Windows\Uac.cs" />
-    <Compile Include="Windows\Windows.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Properties\Resources.resx">

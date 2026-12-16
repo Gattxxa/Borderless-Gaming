@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using System;
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 using ProtoBuf;
 
@@ -114,7 +115,36 @@ namespace BorderlessGaming.Logic.Models
         {
             return Type == FavoriteType.Process && pd.BinaryName == SearchText ||
                    Type == FavoriteType.Title && pd.WindowTitle == SearchText ||
-                   Type == FavoriteType.Regex && Regex.IsMatch(pd.WindowTitle, SearchText);
+                   Type == FavoriteType.Regex && RegexMatches(pd.WindowTitle, SearchText);
+        }
+
+        private static bool RegexMatches(string input, string pattern)
+        {
+            try
+            {
+                return Regex.IsMatch(input ?? "", pattern, RegexOptions.None, TimeSpan.FromMilliseconds(250));
+            }
+            catch (ArgumentException)
+            {
+                return false; // invalid pattern
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+        }
+
+        public static bool IsValidRegex(string pattern)
+        {
+            try
+            {
+                new Regex(pattern);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
         }
 
         public static Favorite FromWindow(ProcessDetails pd)

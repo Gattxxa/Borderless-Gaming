@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using BorderlessGaming.Logic.Core;
+using BorderlessGaming.Logic.Extensions;
 using BorderlessGaming.Logic.Models;
 using BorderlessGaming.Logic.Properties;
 using BorderlessGaming.Logic.System.Utilities;
@@ -15,8 +17,6 @@ namespace BorderlessGaming.Logic.Windows
     {
         // Cursor swap data
         private static Cursor curInvisibleCursor;
-
-        private static IntPtr hCursorOriginal = IntPtr.Zero;
 
         // List of original screens prior to Windows taskbar hidden
         private static readonly List<OriginalScreenInfo> OriginalScreens = new List<OriginalScreenInfo>();
@@ -125,11 +125,15 @@ namespace BorderlessGaming.Logic.Windows
                 // auto-hide the Windows taskbar (do this before resizing the window)
                 if (favDetails.HideWindowsTaskbar)
                 {
-                    Native.ShowWindow(frmMain.Handle, WindowShowStyle.ShowNoActivate);
-                    if (frmMain.WindowState == FormWindowState.Minimized)
+                    // this can run on the watcher thread: touch the form only on its own thread
+                    frmMain.PerformSafely(() =>
                     {
-                        frmMain.WindowState = FormWindowState.Normal;
-                    }
+                        Native.ShowWindow(frmMain.Handle, WindowShowStyle.ShowNoActivate);
+                        if (frmMain.WindowState == FormWindowState.Minimized)
+                        {
+                            frmMain.WindowState = FormWindowState.Normal;
+                        }
+                    });
 
                     ToggleWindowsTaskbarVisibility(Boolstate.False);
                 }
@@ -208,6 +212,8 @@ namespace BorderlessGaming.Logic.Windows
             {
                 processDetails.MadeBorderless = true;
                 processDetails.MadeBorderlessAttempts++;
+                // also on disk, so the window can be restored after Borderless Gaming is restarted
+                WindowStateStore.Remember(processDetails);
             }
         }
 
@@ -299,11 +305,15 @@ namespace BorderlessGaming.Logic.Windows
             // auto-hide the Windows taskbar (do this before resizing the window)
             if (favDetails.HideWindowsTaskbar)
             {
-                Native.ShowWindow(frmMain.Handle, WindowShowStyle.ShowNoActivate);
-                if (frmMain.WindowState == FormWindowState.Minimized)
+                // this can run on the watcher thread: touch the form only on its own thread
+                frmMain.PerformSafely(() =>
                 {
-                    frmMain.WindowState = FormWindowState.Normal;
-                }
+                    Native.ShowWindow(frmMain.Handle, WindowShowStyle.ShowNoActivate);
+                    if (frmMain.WindowState == FormWindowState.Minimized)
+                    {
+                        frmMain.WindowState = FormWindowState.Normal;
+                    }
+                });
 
                 ToggleWindowsTaskbarVisibility(Boolstate.False);
             }
@@ -395,8 +405,14 @@ namespace BorderlessGaming.Logic.Windows
 
         public static void RestoreWindow(ProcessDetails pd)
         {
-            if (pd == null || !pd.MadeBorderless || pd.OriginalStyleFlagsStandard == 0)
+            if (pd == null)
             {
+                return;
+            }
+            if (!pd.MadeBorderless || pd.OriginalStyleFlagsStandard == 0)
+            {
+                // we don't know how the window looked before (e.g. the app was restarted since)
+                RestoreWindowWithoutSavedState(pd);
                 return;
             }
 
@@ -407,6 +423,46 @@ namespace BorderlessGaming.Logic.Windows
                 SetWindowPosFlags.ShowWindow | SetWindowPosFlags.NoZOrder);
             Native.SetWindowPos(pd.WindowHandle, Native.HWND_NOTTOPMOST, 0, 0, 0, 0,
                 SetWindowPosFlags.NoActivate | SetWindowPosFlags.NoMove | SetWindowPosFlags.NoSize);
+            WindowStateStore.Forget(pd);
+            pd.MadeBorderless = false;
+            pd.MadeBorderlessAttempts = 0;
+        }
+
+        /// <summary>
+        ///     Best-effort restore when the original look is unknown: give a window without a title bar a standard
+        ///     frame again and fit it to 3/4 of its monitor's work area, so it can be moved and resized normally.
+        /// </summary>
+        private static void RestoreWindowWithoutSavedState(ProcessDetails pd)
+        {
+            var hWnd = pd.WindowHandle;
+            if (hWnd == IntPtr.Zero || !Native.IsWindow(hWnd))
+            {
+                return;
+            }
+            var style = Native.GetWindowLong(hWnd, WindowLongIndex.Style);
+            if ((style & WindowStyleFlags.Child) != 0 ||
+                (style & WindowStyleFlags.Caption) == WindowStyleFlags.Caption)
+            {
+                return; // child window, or it already has a title bar: nothing to restore
+            }
+
+            // leave maximized state first, otherwise the new size is ignored
+            if ((style & WindowStyleFlags.Maximize) != 0)
+            {
+                Native.ShowWindow(hWnd, WindowShowStyle.Restore);
+            }
+
+            Native.SetWindowLong(hWnd, WindowLongIndex.Style, style | WindowStyleFlags.OverlappedWindow);
+
+            var area = Screen.FromHandle(hWnd).WorkingArea;
+            var width = area.Width * 3 / 4;
+            var height = area.Height * 3 / 4;
+            Native.SetWindowPos(hWnd, IntPtr.Zero, area.X + (area.Width - width) / 2,
+                area.Y + (area.Height - height) / 2, width, height,
+                SetWindowPosFlags.FrameChanged | SetWindowPosFlags.ShowWindow | SetWindowPosFlags.NoZOrder);
+            Native.SetWindowPos(hWnd, Native.HWND_NOTTOPMOST, 0, 0, 0, 0,
+                SetWindowPosFlags.NoActivate | SetWindowPosFlags.NoMove | SetWindowPosFlags.NoSize);
+
             pd.MadeBorderless = false;
             pd.MadeBorderlessAttempts = 0;
         }
@@ -514,10 +570,7 @@ namespace BorderlessGaming.Logic.Windows
 
             if (forced == Boolstate.True || MouseCursorIsHidden)
             {
-                Native.SetSystemCursor(hCursorOriginal, OCR_SYSTEM_CURSORS.OCR_NORMAL);
-                Native.DestroyIcon(hCursorOriginal);
-                hCursorOriginal = IntPtr.Zero;
-
+                RestoreSystemCursors();
                 MouseCursorIsHidden = false;
             }
             else
@@ -526,8 +579,6 @@ namespace BorderlessGaming.Logic.Windows
 
                 try
                 {
-                    hCursorOriginal = frmMain.Cursor.CopyHandle();
-
                     if (curInvisibleCursor == null)
                     {
                         // Can't load from a memory stream because the constructor new Cursor() does not accept animated or non-monochrome cursors
@@ -571,6 +622,59 @@ namespace BorderlessGaming.Logic.Windows
                     {
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        ///     Reloads the user's own cursor scheme, which undoes the hidden cursor.
+        ///     SetSystemCursor changes are system-wide, so this is also called when the app crashes.
+        /// </summary>
+        public static void RestoreSystemCursors()
+        {
+            Native.SystemParametersInfo(SPI.SPI_SETCURSORS, 0, IntPtr.Zero, SPIF.None);
+        }
+
+        /// <summary>
+        ///     Puts back anything system-wide we changed (cursor, taskbar). Safe to call at any time.
+        /// </summary>
+        public static void RestoreSystemState()
+        {
+            try
+            {
+                if (MouseCursorIsHidden)
+                {
+                    RestoreSystemCursors();
+                    MouseCursorIsHidden = false;
+                }
+            }
+            catch
+            {
+                // ignored
+            }
+
+            if (WindowsTaskbarIsHidden)
+            {
+                ToggleWindowsTaskbarVisibility(Boolstate.True);
+            }
+
+            // games we muted while in the background would otherwise stay muted after we're gone
+            try
+            {
+                var favorites = Config.Instance?.Favorites;
+                if (favorites != null)
+                {
+                    foreach (var fav in favorites.ToList())
+                    {
+                        if (fav.IsRunning && fav.MuteInBackground && fav.RunningId != 0)
+                        {
+                            Native.UnMuteProcess(fav.RunningId);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // ignored
             }
         }
 

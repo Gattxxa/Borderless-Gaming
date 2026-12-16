@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
+using BorderlessGaming.Logic.Windows;
 using ProtoBuf;
 
 namespace BorderlessGaming.Logic.System.Utilities
@@ -24,6 +25,8 @@ namespace BorderlessGaming.Logic.System.Utilities
         {
             AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
             {
+                // don't leave the user without a taskbar or mouse cursor
+                Manipulation.RestoreSystemState();
                 try
                 {
                     if (!Directory.Exists(LogsPath))

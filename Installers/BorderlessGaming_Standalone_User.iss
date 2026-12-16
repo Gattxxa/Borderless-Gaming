@@ -5,7 +5,7 @@
 #define Rev
 #define Build
 #define Version ParseVersion(MainProg, Major, Minor, Rev, Build)
-#define AppVersion Str(Major)+"."+Str(Minor)+(Rev > 0 ? "."+Str(Rev) : "")
+#define AppVersion Str(Major)+"."+Str(Minor)+"."+Str(Rev)+(Build > 0 ? "."+Str(Build) : "")
 AppName=Borderless Gaming
 AppPublisher=Andrew Sampson
 AppCopyright=Copyright (C) 2014-2018 Andrew Sampson

@@ -44,6 +44,10 @@ namespace BorderlessGaming.Logic.Models
                     continue;
                 }
                 var languageData = line.Split(new[] {'|'}, 2);
+                if (languageData.Length < 2)
+                {
+                    continue; // malformed line
+                }
                 var key = languageData[0].Trim().ToLower();
                 var data = languageData[1].Trim();
                 if (!LanguageData.ContainsKey(key))

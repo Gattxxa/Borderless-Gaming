@@ -38,4 +38,6 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyVersion("9.6.0.0")]
 [assembly: AssemblyFileVersion("9.6.0.0")]
+// Shown in the title bar, About box and installer: upstream version + version of this fork
+[assembly: AssemblyInformationalVersion("9.6.0 (fork v1.0.0)")]
 [assembly: NeutralResourcesLanguage("en-US")]

@@ -38,17 +38,11 @@ namespace BorderlessGaming.Logic.Windows
                      
                         if (fav.Matches(details))
                         {
-                            if (Native.IsMuted((int) processId))
-                            {
-                                Native.UnMuteProcess((int) processId);
-                            }
+                            Native.UnMuteProcess((int) processId);
                         }
                         else
                         {
-                            if (!Native.IsMuted(fav.RunningId))
-                            {
-                                Native.MuteProcess(fav.RunningId);
-                            }
+                            Native.MuteProcess(fav.RunningId);
                         }
                     }
                     

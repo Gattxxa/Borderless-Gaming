@@ -440,10 +440,24 @@ namespace BorderlessGaming.Logic.Windows
                     }
                     uint processId;
                     GetWindowThreadProcessId(ptr, out processId);
-                    callback(new ProcessDetails(Process.GetProcessById((int)processId), ptr)
+                    ProcessDetails details;
+                    try
                     {
-                        Manageable = true
-                    });
+                        details = new ProcessDetails(Process.GetProcessById((int)processId), ptr)
+                        {
+                            Manageable = true
+                        };
+                    }
+                    catch (ArgumentException)
+                    {
+                        // the process exited between enumerating its window and looking it up
+                        continue;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        continue;
+                    }
+                    callback(details);
                 }
             }
         }
@@ -486,10 +500,8 @@ namespace BorderlessGaming.Logic.Windows
 
         public static void UnMuteProcess(int pId)
         {
-            if (IsMuted(pId))
-            {
-                VolumeMixer.SetApplicationMute(pId, false);
-            }
+            // applied to every session, so a partly-muted process is fully unmuted
+            VolumeMixer.SetApplicationMute(pId, false);
         }
 
         public static bool IsMuted(int pId)
@@ -501,10 +513,7 @@ namespace BorderlessGaming.Logic.Windows
 
         public static void MuteProcess(int pId)
         {
-            if (!IsMuted(pId))
-            {
-                VolumeMixer.SetApplicationMute(pId, true);
-            }
+            VolumeMixer.SetApplicationMute(pId, true);
         }
 
         /// <summary>

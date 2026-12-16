@@ -22,6 +22,19 @@ namespace BorderlessGaming.Forms
             _watcher = new ProcessWatcher(this);
             InitializeComponent();
             LanguageManager.Setup(toolStripLanguages);
+            trayIconContextMenu.Opened += TrayIconContextMenu_Opened;
+        }
+
+        /// <summary>
+        ///     The tray menu isn't topmost by default, so when we aren't the foreground app (e.g. hidden in the
+        ///     tray) it can open behind the taskbar, which is topmost. Bring it above everything once it's shown.
+        /// </summary>
+        private void TrayIconContextMenu_Opened(object sender, EventArgs e)
+        {
+            var menu = trayIconContextMenu.Handle;
+            Native.SetWindowPos(menu, Native.HWND_TOPMOST, 0, 0, 0, 0,
+                SetWindowPosFlags.NoMove | SetWindowPosFlags.NoSize | SetWindowPosFlags.NoActivate);
+            Native.SetForegroundWindow(menu); // so a click elsewhere closes the menu
         }
 
         public void AddFavoriteToList(Favorite fav)
@@ -32,12 +45,6 @@ namespace BorderlessGaming.Forms
         public void RemoveFavoriteFromList(Favorite fav)
         {
             lstFavorites.Items.Remove(fav);
-        }
-
-        private void toolStripCheckForUpdates_CheckedChanged(object sender, EventArgs e)
-        {
-            Config.Instance.AppSettings.CheckForUpdates = toolStripCheckForUpdates.Checked;
-            Config.Save();
         }
 
         #region Local data
@@ -66,6 +73,11 @@ namespace BorderlessGaming.Forms
         ///     The Mouse Hide hotkey modifier
         /// </summary>
         private const int MouseHideHotKeyModifier = 0x008; // WIN-Key
+
+        // Each hotkey needs its own id, otherwise unregistering one can leave the others (or itself) registered
+        private const int MakeBorderlessHotKeyId = 1;
+        private const int MouseLockHotKeyId = 2;
+        private const int MouseHideHotKeyId = 3;
 
         #endregion
 
@@ -217,22 +229,27 @@ namespace BorderlessGaming.Forms
             }
             else
             {
-                this.PerformSafely(() => lstProcesses.Items.Add(process));
+                this.PerformSafely(() =>
+                {
+                    if (!lstProcesses.Items.Contains(process))
+                    {
+                        lstProcesses.Items.Add(process);
+                    }
+                });
             }
             this.PerformSafely(() => statusLabel.Text = $@"{LanguageManager.Data("moreOptionsLabel")} {DateTime.Now}");
         }
 
-        private async Task RefreshProcesses()
+        private void ClearProcessList()
         {
-            //clear the process list and repopulate it
-            lstProcesses.Items.Clear();
-            await _watcher.Refresh();
-        }
-        private void rainwayToolStrip_Click(object sender, EventArgs e)
-        {
-            Tools.GotoSite("https://rainway.io/?ref=borderlessgaming");
+            this.PerformSafely(() => lstProcesses.Items.Clear());
         }
 
+        private async Task RefreshProcesses()
+        {
+            //clear the process list and repopulate it (the watcher clears the list through ClearProcessList)
+            await _watcher.Refresh();
+        }
         private void usageGuideToolStripMenuItem_Click(object sender, EventArgs e)
         {
             Tools.GotoSite("http://steamcommunity.com/app/388080/discussions/0/535151589899658778/");
@@ -406,8 +423,17 @@ namespace BorderlessGaming.Forms
             {
                 return;
             }
-            var res = InputText("Add to favorites by RegEx string",
-                "Regex string (see the Help menu for reference)", pd.WindowTitle);
+            if (!TryInputText("Add to favorites by RegEx string",
+                    "Regex string (see the Help menu for reference)", pd.WindowTitle, out var res))
+            {
+                return; // cancelled
+            }
+            if (!Favorite.IsValidRegex(res))
+            {
+                MessageBox.Show($"\"{res}\" is not a valid regular expression.", "Add to favorites by RegEx string",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             if (!string.IsNullOrWhiteSpace(res.Trim()))
             {
                 var favorite = new Favorite
@@ -421,8 +447,20 @@ namespace BorderlessGaming.Forms
                 });
             }
         }
+        /// <summary>
+        ///     Asks for a value; cancelling keeps the current (default) value.
+        /// </summary>
         private string InputText(string sTitle, string sInstructions, string sDefaultValue = "")
         {
+            return TryInputText(sTitle, sInstructions, sDefaultValue, out var result) ? result : sDefaultValue;
+        }
+
+        /// <summary>
+        ///     Asks for a value; returns false if the dialog was cancelled.
+        /// </summary>
+        private bool TryInputText(string sTitle, string sInstructions, string sDefaultValue, out string result)
+        {
+            result = string.Empty;
             try
             {
                 using (var inputForm = new InputText())
@@ -433,10 +471,9 @@ namespace BorderlessGaming.Forms
 
                     if (inputForm.ShowDialog() == DialogResult.OK)
                     {
-                        return inputForm.Input;
+                        result = inputForm.Input ?? string.Empty;
+                        return true;
                     }
-
-                    return sDefaultValue;
                 }
             }
             catch
@@ -444,7 +481,7 @@ namespace BorderlessGaming.Forms
                 // ignored
             }
 
-            return string.Empty;
+            return false;
         }
         private void addSelectedItem_Click(object sender, EventArgs e)
         {
@@ -896,13 +933,12 @@ fav.PositionX.ToString()), out int favPositionX);
         private void MainWindow_Load(object sender, EventArgs e)
         {
             // set the title
-            Text = "Borderless Gaming " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3) + ((Uac.Elevated) ? " [Administrator]" : "");
+            Text = "Borderless Gaming " + Application.ProductVersion + ((Uac.Elevated) ? " [Administrator]" : "");
 
             var settings = Config.Instance.AppSettings;
             // load up settings
             toolStripRunOnStartup.Checked = settings.RunOnStartup;
             toolStripGlobalHotkey.Checked = settings.UseGlobalHotkey;
-            toolStripCheckForUpdates.Checked = settings.CheckForUpdates;
             toolStripMouseLock.Checked = settings.UseMouseLockHotkey;
             toolStripMouseHide.Checked = settings.UseMouseHideHotkey;
             toolStripMinimizedToTray.Checked = settings.StartMinimized;
@@ -929,13 +965,6 @@ fav.PositionX.ToString()), out int favPositionX);
             {
                 Hide();
             } else {
-             //   if (Config.Instance.AppSettings.ShowAdOnStart)
-               // {
-                //    var rainway = new Rainway { StartPosition = this.StartPosition, TopMost = true };
-                 //   rainway.ShowDialog(this);
-                 //   rainway.BringToFront();
-
-               // }
             }
             // initialize favorite list
             foreach (var ni in Config.Instance.Favorites)
@@ -944,7 +973,7 @@ fav.PositionX.ToString()), out int favPositionX);
             }
 
             // start Task API controller
-            _watcher.Start(HandleProcessChange);
+            _watcher.Start(HandleProcessChange, ClearProcessList);
 
             // Update buttons' enabled/disabled state
             lstProcesses_SelectedIndexChanged(sender, e);
@@ -956,12 +985,16 @@ fav.PositionX.ToString()), out int favPositionX);
         /// </summary>
         private void MainWindow_FormClosing(object sender, FormClosingEventArgs e)
         {
-            // Not allowed to exit the application if we've hidden the Windows taskbar.
-            //
-            // Make them exit the game that triggered the taskbar to be hidden -- or -- use a global hotkey to restore it.
-            if (Manipulation.WindowsTaskbarIsHidden)
+            // Windows shutdown / logoff / Task Manager must never be blocked.
+            // (ApplicationExitCall is the restart after changing the language.)
+            var forcedClose = e.CloseReason == CloseReason.WindowsShutDown ||
+                              e.CloseReason == CloseReason.TaskManagerClosing ||
+                              e.CloseReason == CloseReason.ApplicationExitCall;
+
+            // Closing the window while we've hidden the Windows taskbar is not allowed (the user would have no
+            // taskbar to get back to us). Exiting from the tray menu is fine: the taskbar is restored below.
+            if (Manipulation.WindowsTaskbarIsHidden && !forcedClose && !_closingFromExitMenu)
             {
-                _closingFromExitMenu = false;
                 e.Cancel = true;
                 return;
             }
@@ -972,7 +1005,7 @@ fav.PositionX.ToString()), out int favPositionX);
             Manipulation.ToggleMouseCursorVisibility(this, Boolstate.True);
 
             // If the user didn't choose to exit from the tray icon context menu...
-            if (!_closingFromExitMenu)
+            if (!_closingFromExitMenu && e.CloseReason == CloseReason.UserClosing)
             {
                 // ... and they have the preference set to close-to-tray ...
                 if (Config.Instance.AppSettings.CloseToTray)
@@ -985,6 +1018,9 @@ fav.PositionX.ToString()), out int favPositionX);
             }
 
             // At this point, we're okay to exit the application
+
+            // Give back the taskbar (and anything else system-wide we changed)
+            Manipulation.RestoreSystemState();
 
             // Unregister all global hotkeys
             UnregisterHotkeys();
@@ -1048,7 +1084,7 @@ fav.PositionX.ToString()), out int favPositionX);
             {
                 trayIcon.Visible = true;
 
-                if (Config.Instance.AppSettings.HideBalloonTips && !Config.Instance.StartupOptions.Silent)
+                if (!Config.Instance.AppSettings.HideBalloonTips && !Config.Instance.StartupOptions.Silent)
                 {
                     // Display a balloon tooltip message for 2 seconds
                     trayIcon.BalloonTipText = string.Format(Resources.TrayMinimized, "Borderless Gaming");
@@ -1075,18 +1111,18 @@ fav.PositionX.ToString()), out int favPositionX);
 
             if (Config.Instance.AppSettings.UseGlobalHotkey)
             {
-                Native.RegisterHotKey(Handle, GetType().GetHashCode(), MakeBorderlessHotKeyModifier,
+                Native.RegisterHotKey(Handle, MakeBorderlessHotKeyId, MakeBorderlessHotKeyModifier,
                     MakeBorderlessHotKey);
             }
 
             if (Config.Instance.AppSettings.UseMouseLockHotkey)
             {
-                Native.RegisterHotKey(Handle, GetType().GetHashCode(), 0, MouseLockHotKey);
+                Native.RegisterHotKey(Handle, MouseLockHotKeyId, 0, MouseLockHotKey);
             }
 
             if (Config.Instance.AppSettings.UseMouseHideHotkey)
             {
-                Native.RegisterHotKey(Handle, GetType().GetHashCode(), MouseHideHotKeyModifier, MouseHideHotKey);
+                Native.RegisterHotKey(Handle, MouseHideHotKeyId, MouseHideHotKeyModifier, MouseHideHotKey);
             }
         }
 
@@ -1095,7 +1131,45 @@ fav.PositionX.ToString()), out int favPositionX);
         /// </summary>
         private void UnregisterHotkeys()
         {
-            Native.UnregisterHotKey(Handle, GetType().GetHashCode());
+            Native.UnregisterHotKey(Handle, MakeBorderlessHotKeyId);
+            Native.UnregisterHotKey(Handle, MouseLockHotKeyId);
+            Native.UnregisterHotKey(Handle, MouseHideHotKeyId);
+        }
+
+        /// <summary>
+        ///     Handles the make-borderless hotkey for a window. Runs asynchronously so a refresh of the
+        ///     process list doesn't block the UI thread (the refresh updates the list on the UI thread).
+        /// </summary>
+        private async void ToggleBorderlessForWindow(IntPtr hWnd)
+        {
+            try
+            {
+                // Figure out the process details based on the current window handle
+                var pd = _watcher.FromHandle(hWnd);
+                if (pd == null)
+                {
+                    await _watcher.Refresh();
+                    pd = _watcher.FromHandle(hWnd);
+                    if (pd == null)
+                    {
+                        return;
+                    }
+                }
+                // If we have information about this process -and- we've already made it borderless, then reverse the process
+                if (pd.MadeBorderless)
+                {
+                    Manipulation.RestoreWindow(pd);
+                }
+                // Otherwise, this is a fresh request to remove the border from the current window
+                else
+                {
+                    await _watcher.RemoveBorder(pd);
+                }
+            }
+            catch
+            {
+                // ignored
+            }
         }
 
         /// <summary>
@@ -1117,27 +1191,7 @@ fav.PositionX.ToString()), out int favPositionX);
                     // Only if that window isn't Borderless Windows itself
                     if (hCurrentActiveWindow != Handle)
                     {
-                        // Figure out the process details based on the current window handle
-                        var pd = _watcher.FromHandle(hCurrentActiveWindow);
-                        if (pd == null)
-                        {
-                            Task.WaitAll(_watcher.Refresh());
-                            pd = _watcher.FromHandle(hCurrentActiveWindow);
-                            if (pd == null)
-                            {
-                                return;
-                            }
-                        }
-                        // If we have information about this process -and- we've already made it borderless, then reverse the process
-                        if (pd.MadeBorderless)
-                        {
-                            Manipulation.RestoreWindow(pd);
-                        }
-                        // Otherwise, this is a fresh request to remove the border from the current window
-                        else
-                        {
-                             _watcher.RemoveBorder(pd).GetAwaiter().GetResult();
-                        }
+                        ToggleBorderlessForWindow(hCurrentActiveWindow);
                     }
 
                     return; // handled the message, do not call base WndProc for this message
@@ -1184,25 +1238,18 @@ fav.PositionX.ToString()), out int favPositionX);
                 lstFavorites.Items.Remove(fav);
             });
             fav.MuteInBackground = toolStripMuteInBackground.Checked;
-            if (!fav.MuteInBackground)
+            if (fav.IsRunning)
             {
-                if (fav.IsRunning && Native.IsMuted(fav.RunningId))
-                {
-                    Native.UnMuteProcess(fav.RunningId);
-                }
-            } else if (fav.MuteInBackground)
-            {
-                if (fav.IsRunning && !Native.IsMuted(fav.RunningId))
+                if (fav.MuteInBackground)
                 {
                     Native.MuteProcess(fav.RunningId);
                 }
+                else
+                {
+                    Native.UnMuteProcess(fav.RunningId);
+                }
             }
             RefreshFavoritesList(fav);
-        }
-
-        private void checkOutRainwayToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            Tools.GotoSite("https://rainway.io/?ref=borderlessgaming3");
         }
     }
 }

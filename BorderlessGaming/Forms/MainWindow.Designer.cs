@@ -76,7 +76,6 @@ namespace BorderlessGaming.Forms
             this.mnuMain = new System.Windows.Forms.MenuStrip();
             this.toolStripOptions = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripRunOnStartup = new System.Windows.Forms.ToolStripMenuItem();
-            this.toolStripCheckForUpdates = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem3 = new System.Windows.Forms.ToolStripSeparator();
             this.toolStripGlobalHotkey = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMouseLock = new System.Windows.Forms.ToolStripMenuItem();
@@ -98,7 +97,6 @@ namespace BorderlessGaming.Forms
             this.toolStripMenuItem12 = new System.Windows.Forms.ToolStripSeparator();
             this.toolStripFullApplicationRefresh = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripInfo = new System.Windows.Forms.ToolStripMenuItem();
-            this.rainwayStrip = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripUsageGuide = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripRegexReference = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripMenuItem13 = new System.Windows.Forms.ToolStripSeparator();
@@ -435,9 +433,7 @@ namespace BorderlessGaming.Forms
             this.mnuMain.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.toolStripOptions,
             this.toolsToolStripMenuItem,
-            this.toolStripInfo,
-             this.rainwayStrip
-            });
+            this.toolStripInfo});
             this.mnuMain.Name = "mnuMain";
             // 
             // toolStripOptions
@@ -446,7 +442,6 @@ namespace BorderlessGaming.Forms
             this.toolStripOptions.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.toolStripRunOnStartup,
             this.toolStripLanguages,
-            this.toolStripCheckForUpdates,
             this.toolStripMenuItem3,
             this.toolStripGlobalHotkey,
             this.toolStripMouseLock,
@@ -470,14 +465,6 @@ namespace BorderlessGaming.Forms
             this.toolStripRunOnStartup.Name = "toolStripRunOnStartup";
             this.toolStripRunOnStartup.CheckedChanged += new System.EventHandler(this.toolStripRunOnStartup_CheckChanged);
             this.toolStripRunOnStartup.Text = LanguageManager.Data("toolStripRunOnStartup");
-            // 
-            // toolStripCheckForUpdates
-            // 
-            resources.ApplyResources(this.toolStripCheckForUpdates, "toolStripCheckForUpdates");
-            this.toolStripCheckForUpdates.CheckOnClick = true;
-            this.toolStripCheckForUpdates.Name = "toolStripCheckForUpdates";
-            this.toolStripCheckForUpdates.Text = LanguageManager.Data("toolStripCheckForUpdates");
-            this.toolStripCheckForUpdates.CheckedChanged += new System.EventHandler(this.toolStripCheckForUpdates_CheckedChanged);
             // 
             // toolStripMenuItem3
             // 
@@ -780,7 +767,6 @@ namespace BorderlessGaming.Forms
         private System.Windows.Forms.ToolStripMenuItem toolStripOptions;
         private System.Windows.Forms.ToolStripMenuItem toolStripRunOnStartup;
         private System.Windows.Forms.ToolStripMenuItem toolStripInfo;
-        private System.Windows.Forms.ToolStripMenuItem rainwayStrip;
         private System.Windows.Forms.ToolStripMenuItem toolStripReportBug;
         private System.Windows.Forms.ToolStripMenuItem toolStripSupportUs;
         private System.Windows.Forms.ToolStripMenuItem toolStripRegexReference;
@@ -810,7 +796,6 @@ namespace BorderlessGaming.Forms
         private System.Windows.Forms.ToolStripMenuItem toolStripMinimizedToTray;
         private System.Windows.Forms.ToolStripMenuItem toolStripCloseToTray;
         private System.Windows.Forms.ToolStripMenuItem toolStripHideBalloonTips;
-        private System.Windows.Forms.ToolStripMenuItem toolStripCheckForUpdates;
         private System.Windows.Forms.StatusStrip statusStrip1;
         public System.Windows.Forms.ToolStripStatusLabel statusLabel;//this might get replaced if you redo anything in the form designer
         private System.Windows.Forms.ToolStripMenuItem toolStripViewFullProcessDetails;

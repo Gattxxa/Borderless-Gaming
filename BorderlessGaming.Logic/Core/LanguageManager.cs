@@ -19,7 +19,11 @@ namespace BorderlessGaming.Logic.Core
 
         private static readonly HashSet<string> CultureNames = CreateCultureNames();
 
-        private static readonly string _archiveName = "Languages.zip";
+        // next to the executable, not the current directory (autostart runs us from System32)
+        private static readonly string _archiveName =
+            Path.Combine(Path.GetDirectoryName(AppEnvironment.Path) ?? ".", "Languages.zip");
+
+        private const string FallbackCulture = "en-US";
 
         private static Dictionary<string, Language> Languages { get; set; }
 
@@ -42,14 +46,17 @@ namespace BorderlessGaming.Logic.Core
         public static string Data(string key)
         {
             key = key.ToLower();
-            var lang = Languages[CurrentCulture];
-            var data = lang.Data(key);
-            if (string.IsNullOrWhiteSpace(data))
+            string data = null;
+            if (CurrentCulture != null && Languages.TryGetValue(CurrentCulture, out var lang))
             {
-                MessageBox.Show($"{lang.Culture} is missing a translation for {key}");
-                Environment.Exit(0);
+                data = lang.Data(key);
             }
-            return data;
+            // a missing translation falls back to English, then to the key itself, instead of quitting the app
+            if (string.IsNullOrWhiteSpace(data) && Languages.TryGetValue(FallbackCulture, out var fallback))
+            {
+                data = fallback.Data(key);
+            }
+            return string.IsNullOrWhiteSpace(data) ? key : data;
         }
 
         public static void Load()
@@ -65,12 +72,19 @@ namespace BorderlessGaming.Logic.Core
                         Directory.CreateDirectory(AppEnvironment.LanguagePath);
                     }
                     Tools.ExtractZipFile(_archiveName, string.Empty, AppEnvironment.LanguagePath);
-                    File.Delete(_archiveName);
                 }
                 catch (Exception e)
                 {
                     MessageBox.Show("Failed to extract the language pack. Please report this: " + e.Message);
                     Environment.Exit(1);
+                }
+                try
+                {
+                    File.Delete(_archiveName);
+                }
+                catch (Exception)
+                {
+                    // e.g. installed under Program Files without admin rights: extracting again next time is harmless
                 }
             }
             if (!Directory.Exists(AppEnvironment.LanguagePath))
@@ -96,8 +110,10 @@ namespace BorderlessGaming.Logic.Core
                MessageBox.Show($"No Langauges have been loaded! Ensure {AppEnvironment.LanguagePath} exist with at least one .lang file.");
                Environment.Exit(0);
             }
-            var defaultLang = Languages.Values.FirstOrDefault(lang => lang.Culture.Equals(Config.Instance.AppSettings.DefaultCulture));
-            defaultLang?.Set();
+            var defaultLang = Languages.Values.FirstOrDefault(lang => lang.Culture.Equals(Config.Instance.AppSettings.DefaultCulture))
+                              ?? Languages.Values.FirstOrDefault(lang => lang.Culture.Equals(FallbackCulture))
+                              ?? Languages.Values.First();
+            defaultLang.Set();
         }
 
         public static void Setup(ToolStripMenuItem toolStripLanguages)
@@ -136,12 +152,14 @@ namespace BorderlessGaming.Logic.Core
 
         private static bool LanguageSelected(ToolStripItemCollection dropDownItems)
         {
-            var anyChecked = false;
             foreach (ToolStripMenuItem dropItem in dropDownItems)
             {
-                anyChecked = dropItem.Checked;
+                if (dropItem.Checked)
+                {
+                    return true;
+                }
             }
-            return anyChecked;
+            return false;
         }
 
         private static bool IsDefault(string displayName)

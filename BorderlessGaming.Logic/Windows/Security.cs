@@ -1,5 +1,7 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Security.Cryptography;
+using System.Threading;
 using BorderlessGaming.Logic.Models;
 using BorderlessGaming.Logic.System;
 using ProtoBuf;
@@ -29,26 +31,88 @@ namespace BorderlessGaming.Logic.Windows
             using (var memoryStream = new MemoryStream())
             {
                 Serializer.Serialize(memoryStream, instance);
-                File.WriteAllBytes(AppEnvironment.ConfigPath, memoryStream.ToArray());
+                // write to a temp file first and swap it in, so a crash mid-write can't leave a half-written config
+                var tempPath = AppEnvironment.ConfigPath + ".tmp";
+                File.WriteAllBytes(tempPath, memoryStream.ToArray());
+                if (!File.Exists(AppEnvironment.ConfigPath))
+                {
+                    File.Move(tempPath, AppEnvironment.ConfigPath);
+                    return;
+                }
+                try
+                {
+                    File.Replace(tempPath, AppEnvironment.ConfigPath, AppEnvironment.ConfigPath + ".bak", true);
+                }
+                catch (Exception)
+                {
+                    // File.Replace isn't supported everywhere (e.g. some network/FAT drives)
+                    File.Copy(AppEnvironment.ConfigPath, AppEnvironment.ConfigPath + ".bak", true);
+                    File.Copy(tempPath, AppEnvironment.ConfigPath, true);
+                    File.Delete(tempPath);
+                }
+            }
+        }
+
+        private static Config ReadConfig(string path)
+        {
+            using (var memoryStream = new MemoryStream(File.ReadAllBytes(path)))
+            {
+                return Serializer.Deserialize<Config>(memoryStream);
             }
         }
 
 
         public static Config LoadConfigFile()
         {
-            try
+            // The file may be briefly locked (antivirus, backup tools): retry before giving up on it.
+            for (var attempt = 0; attempt < 5; attempt++)
             {
-                using (var memoryStream = new MemoryStream(File.ReadAllBytes(AppEnvironment.ConfigPath)))
+                try
                 {
-                    return Serializer.Deserialize<Config>(memoryStream);
+                    return ReadConfig(AppEnvironment.ConfigPath);
+                }
+                catch (IOException)
+                {
+                    Thread.Sleep(200);
+                }
+                catch (Exception)
+                {
+                    break; // unreadable contents, retrying won't help
                 }
             }
-            catch (global::System.Exception)
+
+            // Fall back to the previous good copy written by SaveConfig.
+            var backupPath = AppEnvironment.ConfigPath + ".bak";
+            Config config = null;
+            try
             {
-                File.Delete(AppEnvironment.ConfigPath);
-                SaveConfig(new Config());
-                return LoadConfigFile();
+                if (File.Exists(backupPath))
+                {
+                    config = ReadConfig(backupPath);
+                }
             }
+            catch (Exception)
+            {
+                config = null;
+            }
+
+            // Never delete the user's config: keep the unreadable file aside so favorites can still be recovered.
+            try
+            {
+                if (File.Exists(AppEnvironment.ConfigPath))
+                {
+                    File.Copy(AppEnvironment.ConfigPath,
+                        AppEnvironment.ConfigPath + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true);
+                }
+            }
+            catch (Exception)
+            {
+                // ignored
+            }
+
+            config = config ?? new Config();
+            SaveConfig(config);
+            return config;
         }
     }
 }

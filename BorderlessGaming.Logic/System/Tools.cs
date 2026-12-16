@@ -59,11 +59,17 @@ namespace BorderlessGaming.Logic.System
 
         public static void ExtractZipFile(string archiveFilenameIn, string password, string outFolder)
         {
+            var root = Path.GetFullPath(outFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             using (ZipArchive archive = ZipFile.Open(archiveFilenameIn, ZipArchiveMode.Read, Encoding.UTF8))
             {
                 foreach (ZipArchiveEntry entry in archive.Entries)
                 {
-                    string destinationPath = Path.Combine(outFolder, entry.FullName);
+                    string destinationPath = Path.GetFullPath(Path.Combine(outFolder, entry.FullName));
+                    // refuse entries like "..\..\x" that would land outside the target folder
+                    if (!destinationPath.StartsWith(root, global::System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
                     string destinationDirectory = Path.GetDirectoryName(destinationPath);
 
                     if (!Directory.Exists(destinationDirectory))

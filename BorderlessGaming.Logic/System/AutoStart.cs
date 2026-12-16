@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using Microsoft.Win32.TaskScheduler;
 
@@ -51,15 +52,33 @@ namespace BorderlessGaming.Logic.System
 
         private static void DeleteStartup()
         {
-            using (var sched = new TaskService())
+            try
             {
-                var t = sched.GetTask(_taskName);
-                var taskExists = t != null;
-                if (taskExists)
+                using (var sched = new TaskService())
                 {
-                    sched.RootFolder.DeleteTask(_taskName, false);
+                    var t = sched.GetTask(_taskName);
+                    var taskExists = t != null;
+                    if (taskExists)
+                    {
+                        sched.RootFolder.DeleteTask(_taskName, false);
+                    }
                 }
             }
+            catch (Exception)
+            {
+                // e.g. no permission to delete a task created by an elevated instance; don't crash the menu
+            }
+        }
+
+        /// <summary>
+        ///     True if the existing task already starts this exe with these arguments.
+        /// </summary>
+        private static bool TaskIsCurrent(Task task, string arguments)
+        {
+            var exec = task.Definition.Actions.OfType<ExecAction>().FirstOrDefault();
+            return exec != null &&
+                   string.Equals(exec.Path?.Trim('"'), AppEnvironment.Path, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(exec.Arguments ?? "", arguments ?? "", StringComparison.Ordinal);
         }
 
 
@@ -70,8 +89,9 @@ namespace BorderlessGaming.Logic.System
                 using (var sched = new TaskService())
                 {
                     var t = sched.GetTask(_taskName);
-                    var taskExists = t != null;
-                    if (taskExists)
+                    // keep an existing task only if it points at this exe; one left over from an old install
+                    // location (Steam, another folder) is replaced below
+                    if (t != null && TaskIsCurrent(t, silentMinimize))
                     {
                         return;
                     }

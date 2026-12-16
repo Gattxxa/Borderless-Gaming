@@ -24,6 +24,9 @@ namespace BorderlessGaming.Logic.Models
         public Process Proc;
         public string WindowTitle = "<unknown>";
 
+        // When a "delay borderless" favorite may first be applied to this window
+        public DateTime? BorderlessDelayUntil;
+
         public ProcessDetails(Process p, IntPtr hWnd)
         {
             Proc = p;
@@ -95,6 +98,26 @@ namespace BorderlessGaming.Logic.Models
 
                 return true;
             }
+        }
+
+        /// <summary>
+        ///     True when the window should be dropped from the list. For processes we can't query
+        ///     (NoAccess, e.g. elevated ones) ProcessHasExited is always false, so fall back to
+        ///     checking whether the process still owns a live window.
+        /// </summary>
+        public bool IsGone => ProcessHasExited || (NoAccess && !Native.IsWindow(WindowHandle));
+
+        /// <summary>
+        ///     Takes over what we remember about having made this window borderless (and how it looked
+        ///     before), so a fresh ProcessDetails for the same window can still be restored.
+        /// </summary>
+        public void CopyBorderlessStateFrom(ProcessDetails other)
+        {
+            MadeBorderless = other.MadeBorderless;
+            MadeBorderlessAttempts = other.MadeBorderlessAttempts;
+            OriginalLocation = other.OriginalLocation;
+            OriginalStyleFlagsStandard = other.OriginalStyleFlagsStandard;
+            OriginalStyleFlagsExtended = other.OriginalStyleFlagsExtended;
         }
 
         public string BinaryName
